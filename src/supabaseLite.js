@@ -5,6 +5,31 @@
 const URL = "https://wiricjyzmygyagmwmpjr.supabase.co";
 const KEY = "sb_publishable_cMsAyRVDuDvClZCOWLHGOg_s81HtkbV";
 const STORE = "huff1000:parlay-session";
+const TEAM_KEY = "huff1000:url-team";
+
+// Plattformen öppnar appen med ?lag=<id>&ald=<åldersgrupp>. Det läses här när appen startar:
+// åldersgruppen läggs som senaste val (som appen redan läser in) och laget sparas så att det hamnar först i lagväljaren.
+(function readPlatformLink() {
+  try {
+    const q = new URLSearchParams(window.location.search);
+    const lag = q.get("lag");
+    if (lag) localStorage.setItem(TEAM_KEY, lag);
+    const n = parseInt(q.get("ald"), 10);
+    if (n) {
+      const ageId = n <= 7 ? "6-7" : n <= 9 ? "8-9" : "10";
+      let v = {};
+      try {
+        v = JSON.parse(localStorage.getItem("huff1000:last-selection") || "{}") || {};
+      } catch (e) {
+        v = {};
+      }
+      v.ageId = ageId;
+      localStorage.setItem("huff1000:last-selection", JSON.stringify(v));
+    }
+  } catch (e) {
+    // ingen länk från plattformen
+  }
+})();
 
 function load() {
   try {
@@ -96,7 +121,15 @@ async function rest(path, options = {}) {
 export async function myTeams() {
   const s = await session();
   const rows = await rest(`team_members?select=teams(id,name,archived)&user_id=eq.${s.user_id}`);
-  return (rows || []).map((r) => r.teams).filter((t) => t && !t.archived);
+  const teams = (rows || []).map((r) => r.teams).filter((t) => t && !t.archived);
+  let wanted = null;
+  try {
+    wanted = localStorage.getItem(TEAM_KEY);
+  } catch (e) {
+    // ingen sparad
+  }
+  // Laget från plattformens länk först, så att det är förvalt när passet skickas in.
+  return wanted ? [...teams.filter((t) => t.id === wanted), ...teams.filter((t) => t.id !== wanted)] : teams;
 }
 
 // Sparar ett träningspass som inskick i plattformens inkorg.
